@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { refreshMs } from "../../../utils/liveDemo";
 import type { IrrigationArea } from "../../../context/SelectionContext";
 import { usePageVisibility } from "../../../hooks/usePageVisibility";
 import { api } from "../../../services/api";
@@ -86,7 +87,7 @@ export function useAreaOverview(areas: IrrigationArea[]) {
     if (!areas.length) { setRows([]); setLoading(false); return; }
     void load();
     if (!visible) return;
-    const id = window.setInterval(() => void load(), POLL_MS);
+    const id = window.setInterval(() => void load(), refreshMs(POLL_MS));
     return () => window.clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, visible, load]);

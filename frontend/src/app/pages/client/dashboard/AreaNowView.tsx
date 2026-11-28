@@ -50,6 +50,7 @@ export function AreaNowView({
   prioritySemaphore,
   showSemaphore,
   visibleCards,
+  live = false,
 }: {
   historicalData: ChartReading[];
   currentReadings: CurrentReadings;
@@ -57,6 +58,8 @@ export function AreaNowView({
   /** Semáforo de umbrales; se oculta con el módulo de alertas apagado. */
   showSemaphore: boolean;
   visibleCards: Set<DashboardCardKey>;
+  /** Modo demostración (`?vivo=1`): gráficas de los últimos minutos con hora a segundos. */
+  live?: boolean;
 }) {
   const priority: { key: DashboardCardKey; sem: PriorityKey; title: ReactNode; value: string; unit: string; extra?: ReactNode }[] = [
     { key: "priority.humidity", sem: "soil.humidity", title: "Humedad del Suelo", value: currentReadings.soilHumidity, unit: "%" },
@@ -98,7 +101,10 @@ export function AreaNowView({
 
       {visibleCards.has("soil.chart") && (
         <section className={`${panel} p-4 md:p-5`}>
-          <h2 className="mb-3 text-sm font-semibold">Humedad del suelo · últimas 24 h</h2>
+          <h2 className="mb-3 flex flex-wrap items-center gap-2 text-sm font-semibold">
+            Humedad del suelo · {live ? "en vivo, últimos minutos" : "últimas 24 h"}
+            {live && <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--accent-primary)]">Demostración en vivo · cada 2 s</span>}
+          </h2>
           {historicalData.length === 0 && <p className="text-sm text-[var(--text-muted)]">Sin lecturas recientes para graficar.</p>}
           <div className="h-[220px] min-h-[220px] md:h-[260px]">
             <ResponsiveContainer width="100%" height="100%">
@@ -110,14 +116,21 @@ export function AreaNowView({
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey="time" stroke="var(--text-muted)" style={{ fontSize: "12px" }} minTickGap={40} interval="preserveStartEnd" tick={{ fill: "var(--text-muted)" }} />
+                <XAxis dataKey={live ? "clock" : "time"} stroke="var(--text-muted)" style={{ fontSize: "12px" }} minTickGap={40} interval="preserveStartEnd" tick={{ fill: "var(--text-muted)" }} />
                 <YAxis stroke="var(--text-muted)" style={{ fontSize: "12px" }} unit="%" domain={getHumidityAxisDomain(historicalData.map((point) => point.soilHumidity))} allowDecimals={false} tick={{ fill: "var(--text-muted)" }} />
                 <Tooltip contentStyle={{ backgroundColor: "var(--bg-elevated)", border: "1px solid var(--border-strong)", borderRadius: "var(--radius)", padding: "8px 12px", color: "var(--text-main)" }} />
-                <Area type="monotone" dataKey="soilHumidity" stroke="var(--accent-primary)" strokeWidth={2} fill="url(#colorHumidity)" />
+                <Area type="monotone" dataKey="soilHumidity" stroke="var(--accent-primary)" strokeWidth={2} fill="url(#colorHumidity)" isAnimationActive={!live} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         </section>
+      )}
+
+      {live && (
+        <div className="grid gap-6 md:grid-cols-2">
+          <LiveChart title="Flujo de agua" unit="L/min" dataKey="waterFlow" data={historicalData} />
+          <LiveChart title="E.T.O." unit="mm/día" dataKey="eto" data={historicalData} />
+        </div>
       )}
 
       {(visibleCards.has("soil.details") || visibleCards.has("environmental.details")) && (
@@ -143,5 +156,25 @@ export function AreaNowView({
         </section>
       )}
     </div>
+  );
+}
+
+/** Gráfica secundaria del modo demostración en vivo (últimos minutos, hora a segundos). */
+function LiveChart({ title, unit, dataKey, data }: { title: string; unit: string; dataKey: "waterFlow" | "eto"; data: ChartReading[] }) {
+  return (
+    <section className={`${panel} p-4 md:p-5`}>
+      <h2 className="mb-3 text-sm font-semibold">{title} · en vivo</h2>
+      <div className="h-[180px]">
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: -12 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+            <XAxis dataKey="clock" stroke="var(--text-muted)" style={{ fontSize: "12px" }} minTickGap={40} interval="preserveStartEnd" tick={{ fill: "var(--text-muted)" }} />
+            <YAxis stroke="var(--text-muted)" style={{ fontSize: "12px" }} unit={` ${unit}`} width={80} tick={{ fill: "var(--text-muted)" }} />
+            <Tooltip contentStyle={{ backgroundColor: "var(--bg-elevated)", border: "1px solid var(--border-strong)", borderRadius: "var(--radius)", padding: "8px 12px", color: "var(--text-main)" }} />
+            <Area type="monotone" dataKey={dataKey} stroke="var(--accent-primary)" strokeWidth={2} fill="var(--accent-primary)" fillOpacity={0.12} isAnimationActive={false} />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+    </section>
   );
 }

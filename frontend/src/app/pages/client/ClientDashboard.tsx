@@ -37,6 +37,8 @@ import {
 export function ClientDashboard({ embedded = false }: { embedded?: boolean } = {}) {
   const isMobile = useIsMobile();
   const isPageVisible = usePageVisibility();
+  const live = isLiveDemo();
+  const refresh = refreshMs(DASHBOARD_REFRESH_MS);
   const { user } = useAuth();
   const {
     properties,
@@ -110,9 +112,9 @@ export function ClientDashboard({ embedded = false }: { embedded?: boolean } = {
   );
 
   useEffect(() => {
-    const timer = window.setInterval(() => tick((value) => value + 1), DASHBOARD_REFRESH_MS);
+    const timer = window.setInterval(() => tick((value) => value + 1), refresh);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [refresh]);
 
   useEffect(() => {
     if (selectedProperty && filteredAreas.length > 0 && !selectedArea) {
@@ -130,7 +132,7 @@ export function ClientDashboard({ embedded = false }: { embedded?: boolean } = {
       const params = { irrigation_area_id: areaId };
       const [latest, history, priority] = await Promise.allSettled([
         api.get<ReadingResponse | null>("/readings/latest", { params }),
-        api.get<PaginatedResponse<ReadingResponse>>("/readings", { params: { ...params, start_date: new Date(Date.now() - 24 * 3600_000).toISOString().slice(0, 10), page: 1, per_page: 200 } }),
+        api.get<PaginatedResponse<ReadingResponse>>("/readings", { params: { ...params, start_date: new Date(Date.now() - 24 * 3600_000).toISOString().slice(0, 10), page: 1, per_page: live ? LIVE_POINTS : 200 } }),
         api.get<{ items: PriorityStatusItem[] }>("/readings/priority-status", { params }),
       ]);
       inFlight = false;
@@ -158,12 +160,12 @@ export function ClientDashboard({ embedded = false }: { embedded?: boolean } = {
       });
     };
     void fetchData();
-    const timer = window.setInterval(() => void fetchData(), DASHBOARD_REFRESH_MS);
+    const timer = window.setInterval(() => void fetchData(), refresh);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [areaId, isPageVisible, retry]);
+  }, [areaId, isPageVisible, retry, refresh, live]);
 
 
   return (
@@ -251,6 +253,7 @@ export function ClientDashboard({ embedded = false }: { embedded?: boolean } = {
               prioritySemaphore={activeSnapshot.semaphore}
               showSemaphore={showSemaphore}
               visibleCards={visibleCards}
+              live={live}
             />
           )}
           {visibleCards.has("sources.external") && (
@@ -263,3 +266,7 @@ export function ClientDashboard({ embedded = false }: { embedded?: boolean } = {
 }
 
 import { AreaNowView } from "./dashboard/AreaNowView";
+import { isLiveDemo, refreshMs } from "../../utils/liveDemo";
+
+/** En modo demostración la gráfica de Ahora muestra las últimas ~5 min (150 lecturas cada 2 s). */
+const LIVE_POINTS = 150;

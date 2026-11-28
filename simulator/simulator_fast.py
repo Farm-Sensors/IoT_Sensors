@@ -62,6 +62,7 @@ class NodeState:
     flow_base: float
     temp_offset: float
     tick: int = 0
+    irrigating: bool = False
 
 
 @dataclass
@@ -131,9 +132,12 @@ def get_config():
     )
     parser.add_argument(
         "--mode",
-        choices=["standard", "demo-alerts"],
+        choices=["standard", "demo-alerts", "demo-live"],
         default=os.getenv("SIMULATOR_MODE", DEFAULT_MODE),
-        help="Modo de generacion: standard o demo-alerts",
+        help=(
+            "Modo de generacion: standard, demo-alerts o demo-live "
+            "(ciclos de riego de unos minutos para lecturas cada pocos segundos)"
+        ),
     )
     parser.add_argument(
         "--demo-spike-every",
@@ -432,6 +436,17 @@ def _generate_reading(
             irrigating = True
     evap_loss = 0.08 + (0.17 * solar) + (max(env_temp - 31.0, 0.0) * 0.02)
     irrig_gain = (1.3 + rng.uniform(0.2, 1.3)) if irrigating else 0.0
+    if mode == "demo-live":
+        # Lecturas cada pocos segundos: el riego se prende bajo 45 % y se apaga sobre 62 %,
+        # con pasos pequeños para que un ciclo completo dure unos minutos y se vea en la gráfica.
+        if state.soil_humidity < 45.0:
+            state.irrigating = True
+        elif state.soil_humidity > 62.0:
+            state.irrigating = False
+        irrigating = state.irrigating
+        evap_loss = 0.12 + (0.06 * solar)
+        irrig_gain = rng.uniform(0.45, 0.75) if irrigating else 0.0
+        noise *= 0.5
 
     state.soil_humidity += irrig_gain - evap_loss + (noise * 0.08)
     state.soil_humidity = _clamp(state.soil_humidity, 9.0, 67.0)
