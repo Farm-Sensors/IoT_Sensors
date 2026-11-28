@@ -1,7 +1,7 @@
-# Datos de Prueba (verificado 2026-10-26)
+# Datos de Prueba (verificado 2026-11-28)
 
-El sistema parte de una base limpia (2026-10-10). Hoy no hay ranchos: el 2026-11-13 se borró el rancho de prueba «nuevo», se revocó
-su enlace 24 y la Raspberry se desvinculó, para probar el flujo completo desde cero.
+El sistema parte de una base limpia (2026-10-10). Hoy hay dos ranchos: «predioprueba» (cliente Test, creado para la prueba con la
+Raspberry) y «Rancho Demo» (Agricola del Norte, datos simulados para demos).
 
 ## 👥 Usuarios
 
@@ -10,10 +10,16 @@ su enlace 24 y la Raspberry se desvinculó, para probar el flujo completo desde 
 - **Password:** `admin123`
 
 ### Clientes (usuarios finales)
-- **Login:** `alan2203mx@gmail.com` · **Password:** `123` — cliente de prueba (empresa "Agricola del Norte"), **sin predios**.
-- **Login:** `test@gmail.com` · **Password:** `123` — cliente de prueba (empresa "Test"), **sin predios** (listo para crear el rancho de la prueba desde cero).
+- **Login:** `alan2203mx@gmail.com` · **Password:** `123` — empresa "Agricola del Norte", predio **Rancho Demo** (ver abajo).
+- **Login:** `test@gmail.com` · **Password:** `123` — empresa "Test", predio 24 **predioprueba** con el área 53 «areaprueba1» (nodo 51) y el equipo 25, que la Raspberry dejó de usar al desvincularse el 2026-11-13 15:51 (hora local).
 
-`alan2203mx@gmail.com` entra a *Mis predios* vacío.
+## 🎬 Demo con datos simulados (2026-11-28)
+
+- Predio 25 **Rancho Demo** (Delicias, Chihuahua; ubicación de referencia 28.1931, -105.4717) con las áreas 54 «Nogal Norte», 55 «Alfalfa Sur» y 56 «Chile Oriente», cada una con un ciclo activo desde 45 días antes. Sus nodos lógicos son 52, 53 y 54, y el equipo es la gateway 26, creada con `scripts/dev_gateway.py`.
+- Tiene 30 días de historial cada 10 min (relleno con `simulator/simulator_fast.py --backfill 30`). Desde el 2026-11-28 el simulador manda una lectura por área **cada 2 s** en modo `demo-live` (ciclos de riego de ~5 min: riega bajo 45 % de humedad y para sobre 62 %). Eso son ~130 000 lecturas al día: apagarlo al terminar la demo. Para verlo en vivo, abrir cualquier pantalla con `?vivo=1` (p. ej. `/cliente/area/54?vivo=1`): Ahora y Mis predios se actualizan cada 2 s y Ahora grafica humedad, flujo y ETO de los últimos minutos; `?vivo=0` vuelve al modo normal. Corre en el servidor, fuera de Docker; su bitácora está en `~/demo-sim.log` y la credencial en `~/.demo_gw.env` (permisos 600, no se versiona).
+- Junto al simulador corre un ciclo de `curl` que manda el heartbeat del equipo 26 cada 60 s (`POST /gateways/me/heartbeat`), para que el panel lo muestre «Equipo conectado». Se lanza con `setsid nohup bash -c 'while :; do curl -s -o /dev/null -X POST -H "X-API-Key: $SIM_GATEWAY_KEY" http://10.32.81.230:3022/api/v1/gateways/me/heartbeat; sleep 60; done' &` (con `~/.demo_gw.env` cargado) y se detiene con `pkill -f gateways/me/heartbeat`.
+- Para pararlo: `pkill -f simulator_fast.py` y `pkill -f gateways/me/heartbeat`. Para reanudar solo el envío en vivo: `set -a; . ~/.demo_gw.env; set +a; cd simulator && setsid nohup python3 -u simulator_fast.py --gateway-key "$SIM_GATEWAY_KEY" --logical-node-id 52 --logical-node-id 53 --logical-node-id 54 --base-url http://10.32.81.230:3022/api/v1 --mode demo-live --interval 2 > ~/demo-sim.log 2>&1 &`. Ninguno de los dos sobrevive a un reinicio del servidor.
+- Para retirarlo: parar ambos procesos, *Revocar enlace* del equipo 26 y borrar el predio 25.
 
 ## 🗄️ Qué conserva la base del cloud
 

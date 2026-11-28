@@ -35,6 +35,12 @@ python simulator.py --gateway-key gk_xxxxxx --logical-node-id 12 --base-url http
 
 ### 3. Simulador rápido multi-nodo (demo en vivo)
 
+**Demo en vivo cada 2 s** (`--mode demo-live`): ciclos de riego cortos (riega bajo 45 % y para sobre 62 %, ~5 min por ciclo) para que la humedad, el flujo y la ETO se muevan a la vista. En el panel, abrir la pantalla con `?vivo=1` para que Ahora y Mis predios se actualicen cada 2 s; no activa nada de Fase 2.
+
+```bash
+python simulator_fast.py --gateway-key gk_xxxxxx --logical-node-id 12 --mode demo-live --interval 2
+```
+
 `simulator_fast.py` incluye soporte para varios nodos en paralelo, modo de picos controlados para demo y y flags de demo (picos de alertas, dispatch, reporte IA).
 
 ```bash
