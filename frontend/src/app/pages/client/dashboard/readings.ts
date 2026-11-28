@@ -28,9 +28,11 @@ export function toChartReadings(readings: ReadingResponse[]) {
     const fullTime = parseBackendTimestamp(reading.timestamp);
     return fullTime ? [{
       time: fullTime.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" }),
+      clock: fullTime.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }),
       fullTime,
       soilHumidity: reading.soil?.humidity ?? null,
       waterFlow: reading.irrigation?.flow_per_minute ?? null,
+      eto: reading.environmental?.eto ?? null,
     }] : [];
   }).sort((a, b) => a.fullTime.getTime() - b.fullTime.getTime());
 }
