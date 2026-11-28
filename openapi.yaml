@@ -2815,6 +2815,87 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/readings/series:
+    get:
+      tags:
+      - Readings
+      summary: Get Reading Series
+      description: 'Averages per time bucket for history charts (oldest first, at
+        most 2000 buckets: the newest).'
+      operationId: get_reading_series_api_v1_readings_series_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: irrigation_area_id
+        in: query
+        required: true
+        schema:
+          type: integer
+          title: Irrigation Area Id
+      - name: bucket_minutes
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 10080
+          minimum: 1
+          description: Width of each averaged bucket, in minutes.
+          default: 30
+          title: Bucket Minutes
+        description: Width of each averaged bucket, in minutes.
+      - name: start_date
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Start Date
+      - name: end_date
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: End Date
+      - name: crop_cycle_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Crop Cycle Id
+      - name: tz
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: 'IANA time zone of the user: days are local to it. Default
+            UTC.'
+          title: Tz
+        description: 'IANA time zone of the user: days are local to it. Default UTC.'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReadingSeriesPoint'
+                title: Response Get Reading Series Api V1 Readings Series Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/weather/current:
     get:
       tags:
@@ -6975,6 +7056,29 @@ components:
       - environmental
       title: ReadingResponse
       description: Full reading with nested categories (for history/latest).
+    ReadingSeriesPoint:
+      properties:
+        timestamp:
+          type: string
+          title: Timestamp
+        readings:
+          type: integer
+          title: Readings
+        soil:
+          $ref: '#/components/schemas/SoilResponse'
+        irrigation:
+          $ref: '#/components/schemas/IrrigationResponse'
+        environmental:
+          $ref: '#/components/schemas/EnvironmentalResponse'
+      type: object
+      required:
+      - timestamp
+      - readings
+      - soil
+      - irrigation
+      - environmental
+      title: ReadingSeriesPoint
+      description: Average of the readings in one time bucket (for history charts).
     RefreshRequest:
       properties:
         refresh_token:

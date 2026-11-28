@@ -219,6 +219,50 @@ class TestGetReadings:
         assert data["total"] >= 1
 
 
+class TestReadingSeries:
+    def _ingest(self, client, node_headers, timestamp, humidity, active):
+        payload = {
+            **SENSOR_PAYLOAD,
+            "timestamp": timestamp,
+            "soil": {**SENSOR_PAYLOAD["soil"], "humidity": humidity},
+            "irrigation": {**SENSOR_PAYLOAD["irrigation"], "active": active},
+        }
+        resp = client.post(
+            "/api/v1/readings", json=payload, headers={"X-Event-ID": str(uuid4()), **node_headers}
+        )
+        assert resp.status_code == 201
+
+    def test_series_averages_each_bucket_over_the_whole_range(
+        self, client, node_headers, admin_headers, sample_node, sample_irrigation_area
+    ):
+        # Dense seconds-apart readings and a sparse one, in two 30-min buckets.
+        self._ingest(client, node_headers, "2026-04-01T10:00:02Z", 40.0, False)
+        self._ingest(client, node_headers, "2026-04-01T10:00:04Z", 50.0, True)
+        self._ingest(client, node_headers, "2026-04-01T10:29:58Z", 60.0, False)
+        self._ingest(client, node_headers, "2026-04-02T08:40:00Z", 20.0, None)
+        resp = client.get(
+            f"/api/v1/readings/series?irrigation_area_id={sample_irrigation_area.id}"
+            "&bucket_minutes=30&start_date=2026-04-01&end_date=2026-04-02",
+            headers=admin_headers,
+        )
+        assert resp.status_code == 200
+        points = resp.json()
+        assert [p["timestamp"] for p in points] == ["2026-04-01T10:00:00Z", "2026-04-02T08:30:00Z"]
+        assert points[0]["readings"] == 3
+        assert points[0]["soil"]["humidity"] == pytest.approx(50.0)
+        assert points[0]["irrigation"]["active"] is True
+        assert points[1]["irrigation"]["active"] is None
+
+    def test_series_respects_date_range_and_access(
+        self, client, node_headers, admin_headers, sample_node, sample_irrigation_area
+    ):
+        self._ingest(client, node_headers, "2026-04-01T10:00:00Z", 40.0, False)
+        url = f"/api/v1/readings/series?irrigation_area_id={sample_irrigation_area.id}"
+        assert client.get(f"{url}&bucket_minutes=60&start_date=2026-04-02", headers=admin_headers).json() == []
+        assert client.get(f"{url}&bucket_minutes=0", headers=admin_headers).status_code == 422
+        assert client.get(url).status_code == 401
+
+
 class TestGetLatestReading:
     def test_latest_requires_auth(self, client, sample_irrigation_area):
         resp = client.get(

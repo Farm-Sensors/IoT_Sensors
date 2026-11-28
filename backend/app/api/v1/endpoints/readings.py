@@ -20,7 +20,11 @@ from app.schemas.reading import (
     ReadingAvailabilityResponse,
     ReadingCreate,
     ReadingCreateResponse,
+    EnvironmentalResponse,
+    IrrigationResponse,
     ReadingResponse,
+    ReadingSeriesPoint,
+    SoilResponse,
 )
 from app.services import reading as reading_service
 
@@ -186,6 +190,41 @@ def export_readings(
                 "Content-Disposition": f"attachment; filename=readings_{irrigation_area_id}.pdf"
             },
         )
+
+
+# ---------- GET /readings/series (chart) ----------
+
+
+@router.get("/series", response_model=list[ReadingSeriesPoint])
+def get_reading_series(
+    irrigation_area_id: int = Query(...),
+    bucket_minutes: int = Query(30, ge=1, le=10080, description="Width of each averaged bucket, in minutes."),
+    start_date: date | None = Query(None),
+    end_date: date | None = Query(None),
+    crop_cycle_id: int | None = Query(None),
+    tz: str | None = Query(None, description="IANA time zone of the user: days are local to it. Default UTC."),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Averages per time bucket for history charts (oldest first, at most 2000 buckets: the newest)."""
+    zone = reading_service.parse_time_zone(tz)
+    validate_area_access(current_user, db, irrigation_area_id)
+    points = reading_service.reading_series(
+        db,
+        irrigation_area_id,
+        bucket_minutes,
+        start_date=start_date,
+        end_date=end_date,
+        crop_cycle_id=crop_cycle_id,
+        zone=zone,
+    )
+    return [ReadingSeriesPoint.model_validate({
+        "marca_tiempo": p.marca_tiempo,
+        "lecturas": p.lecturas,
+        "soil": SoilResponse.model_validate(p),
+        "irrigation": IrrigationResponse.model_validate(p),
+        "environmental": EnvironmentalResponse.model_validate(p),
+    }) for p in points]
 
 
 # ---------- GET /readings (history) ----------

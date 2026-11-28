@@ -49,7 +49,7 @@ const reading: ReadingResponse = {
 function respond(path: string) {
   if (path === "/settings/modules") return Promise.resolve({ data: mocks.modules });
   if (path === "/readings/latest") return Promise.resolve({ data: reading });
-  if (path === "/readings") return Promise.resolve({ data: { data: [reading], total: 1, page: 1, per_page: 12 } });
+  if (path === "/readings/series") return Promise.resolve({ data: [reading] });
   if (path === "/readings/priority-status") return Promise.resolve({ data: { items: [] } });
   if (path === "/weather/current") return Promise.resolve({ data: weatherFresh });
   if (path === "/ndvi-snapshots/latest") return Promise.resolve({ data: ndvi });

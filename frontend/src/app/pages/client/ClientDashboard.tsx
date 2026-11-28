@@ -14,7 +14,7 @@ import { GatewayStatusBadge } from "../../components/GatewayStatusBadge";
 import { IrrigationStatusBadge } from "./dashboard/IrrigationStatusBadge";
 import { usePropertyGatewayStatus } from "../../hooks/usePropertyGatewayStatus";
 import { useModules } from "../../hooks/useModules";
-import type { PaginatedResponse, ReadingResponse } from "../../types/api";
+import type { PaginatedResponse, ReadingResponse, ReadingSeriesPoint } from "../../types/api";
 import {
   getClientDashboardPreferences,
   getMyDashboardPreferences,
@@ -61,6 +61,8 @@ export function ClientDashboard({ embedded = false }: { embedded?: boolean } = {
     areaId: number;
     reading: ReadingResponse | null;
     history: ChartReading[];
+    /** Modo demostración: lecturas de los últimos minutos, una por una. */
+    live: ChartReading[];
     semaphore: Record<PriorityKey, SemaphoreLevel>;
     error: string | null;
   } | null>(null);
@@ -130,10 +132,14 @@ export function ClientDashboard({ embedded = false }: { embedded?: boolean } = {
       if (inFlight) return;
       inFlight = true;
       const params = { irrigation_area_id: areaId };
-      const [latest, history, priority] = await Promise.allSettled([
+      const [latest, history, priority, recent] = await Promise.allSettled([
         api.get<ReadingResponse | null>("/readings/latest", { params }),
-        api.get<PaginatedResponse<ReadingResponse>>("/readings", { params: { ...params, start_date: new Date(Date.now() - 24 * 3600_000).toISOString().slice(0, 10), page: 1, per_page: live ? LIVE_POINTS : 200 } }),
+        // Últimas 24 h promediadas cada 10 min: la gráfica cubre el día entero sin importar cada cuánto llegan lecturas.
+        api.get<ReadingSeriesPoint[]>("/readings/series", { params: { ...params, bucket_minutes: 10, start_date: new Date(Date.now() - 24 * 3600_000).toISOString().slice(0, 10) } }),
         api.get<{ items: PriorityStatusItem[] }>("/readings/priority-status", { params }),
+        live
+          ? api.get<PaginatedResponse<ReadingResponse>>("/readings", { params: { ...params, page: 1, per_page: LIVE_POINTS } })
+          : Promise.resolve(null),
       ]);
       inFlight = false;
       if (cancelled) return;
@@ -153,7 +159,8 @@ export function ClientDashboard({ embedded = false }: { embedded?: boolean } = {
       setSnapshot({
         areaId,
         reading: latestReading,
-        history: history.status === "fulfilled" ? toChartReadings(history.value.data.data).filter((point) => point.fullTime.getTime() >= Date.now() - 24 * 3600_000) : [],
+        history: history.status === "fulfilled" ? toChartReadings(history.value.data).filter((point) => point.fullTime.getTime() >= Date.now() - 24 * 3600_000) : [],
+        live: recent.status === "fulfilled" && recent.value ? toChartReadings(recent.value.data.data) : [],
         semaphore,
         error: latest.status === "rejected" ? "No se pudo cargar la última lectura." :
           history.status === "rejected" ? "No se pudieron cargar las lecturas recientes." : null,
@@ -249,6 +256,7 @@ export function ClientDashboard({ embedded = false }: { embedded?: boolean } = {
           ) : (
             <AreaNowView
               historicalData={activeSnapshot.history}
+              liveData={activeSnapshot.live}
               currentReadings={currentReadings}
               prioritySemaphore={activeSnapshot.semaphore}
               showSemaphore={showSemaphore}

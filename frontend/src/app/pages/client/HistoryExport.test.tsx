@@ -30,11 +30,12 @@ function respond(path: string) {
   const params = url.searchParams;
   if (url.pathname === "/crop-cycles") return Promise.resolve({ data: { data: [{ id: 7, irrigation_area_id: Number(params.get("irrigation_area_id")), start_date: "2026-01-01", end_date: null }], total: 1 } });
   if (url.pathname === "/readings/availability") return Promise.resolve({ data: { min_date: "2026-01-01", max_date: dateParam(new Date()), available_dates: [] } });
+  if (url.pathname === "/readings/series") return Promise.resolve({ data: [reading] });
   if (url.pathname === "/readings") return Promise.resolve({ data: { data: [{ ...reading, id: Number(params.get("page")), soil: { ...reading.soil, conductivity: params.get("page") === "2" ? 9.9 : 1.2 } }], total: params.get("per_page") === "200" ? 1 : 21, page: Number(params.get("page")), per_page: Number(params.get("per_page")) } });
   return Promise.reject(new Error(`Unexpected ${path}`));
 }
 function tableCalls() { return mocks.get.mock.calls.filter(([path]) => path.startsWith("/readings?") && new URL(path, "http://local").searchParams.get("per_page") === "20"); }
-function chartCalls() { return mocks.get.mock.calls.filter(([path]) => path.startsWith("/readings?") && path.includes("per_page=200")); }
+function chartCalls() { return mocks.get.mock.calls.filter(([path]) => path.startsWith("/readings/series?")); }
 beforeEach(() => {
   mocks.get.mockReset().mockImplementation(respond);
   mocks.download.mockReset().mockResolvedValue(undefined);
@@ -107,13 +108,13 @@ it("distinguishes list failure from empty results and can retry", async () => {
   expect(screen.queryByText(/Página 1 de 0/)).toBeNull();
 });
 
-it("labels a partial chart and keeps the table visible on chart failure", async () => {
-  mocks.get.mockImplementation((path: string) => path.startsWith("/readings?") && path.includes("per_page=200")
-    ? Promise.resolve({ data: { data: Array.from({ length: 200 }, (_, id) => ({ ...reading, id })), total: 2000, page: 1, per_page: 200 } }) : respond(path));
+it("asks the server for bucket averages of the whole range and keeps the table visible on chart failure", async () => {
   const { unmount } = render(<HistoricalData />);
-  expect(await screen.findByText(/Gráfica parcial:/)).toBeTruthy();
+  await waitFor(() => expect(chartCalls().length).toBe(1));
+  // Últimos 7 días (preset por defecto) → promedios de 30 min, la misma medida que dibuja la gráfica.
+  expect(new URL(chartCalls()[0][0], "http://local").searchParams.get("bucket_minutes")).toBe("30");
   unmount();
-  mocks.get.mockImplementation((path: string) => path.includes("per_page=200") && path.startsWith("/readings?") ? Promise.reject(new Error("failed")) : respond(path));
+  mocks.get.mockImplementation((path: string) => path.startsWith("/readings/series?") ? Promise.reject(new Error("failed")) : respond(path));
   render(<HistoricalData />);
   expect(await screen.findByText("No se pudo cargar la gráfica.")).toBeTruthy();
   expect(await screen.findByText("Apagado")).toBeTruthy();
@@ -194,8 +195,8 @@ describe("filters and export summary", () => {
 
   it("shows one variable at a time and switches it from the picker", async () => {
     const yesterday = new Date(Date.now() - 86_400_000).toISOString();
-    mocks.get.mockImplementation((path: string) => path.startsWith("/readings?") && path.includes("per_page=200")
-      ? Promise.resolve({ data: { data: [{ ...reading, timestamp: yesterday }], total: 1, page: 1, per_page: 200 } }) : respond(path));
+    mocks.get.mockImplementation((path: string) => path.startsWith("/readings/series?")
+      ? Promise.resolve({ data: [{ ...reading, timestamp: yesterday }] }) : respond(path));
     render(<HistoricalData />);
     const main = await screen.findByRole("group", { name: "Variable de la gráfica" });
     expect(within(main).getByRole("button", { name: "Humedad del suelo" })).toHaveAttribute("aria-pressed", "true");

@@ -197,6 +197,7 @@ Contrato detallado (payloads, schemas, errores, ejemplos): **`openapi.yaml`** (a
 | Readings | POST | `/api/v1/readings` | Ingesta de sensor (payload 3 categorías) — **X-API-Key** |
 | Readings | GET | `/api/v1/readings` | Histórico (paginado; filtros área, fechas, ciclo). Sin área, el admin solo cuenta lecturas de nodos cuya jerarquía sigue vigente (no borrada) |
 | Readings | GET | `/api/v1/readings/latest` | Última lectura (indicador de frescura) |
+| Readings | GET | `/api/v1/readings/series` | Promedios por intervalo para gráficas: `irrigation_area_id` (obligatorio), `bucket_minutes` (1–10080, por defecto 30), `start_date`, `end_date`, `crop_cycle_id`, `tz`. Devuelve `[{timestamp, readings, soil, irrigation, environmental}]` del más antiguo al más reciente (máx. 2000 intervalos, los más recientes); `irrigation.active` es verdadero si estuvo encendido en algún momento del intervalo y `accumulated_liters` es el máximo |
 | Readings | GET | `/api/v1/readings/priority-status` | Semáforo prioritario (lectura + umbrales activos) |
 | Readings | GET | `/api/v1/readings/availability` | Fechas disponibles para calendario/filtros (`tz` opcional: días locales) |
 | Readings | GET | `/api/v1/readings/export` | Exportar CSV/XLSX/PDF (`?format=...`). Encabezados en español con unidades, predio y área, hora local de `tz`, «Sin datos» para nulos y la misma precisión que la app. Con `crop_cycle_id` el rango es el del ciclo |

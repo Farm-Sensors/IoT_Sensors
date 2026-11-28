@@ -1,11 +1,14 @@
 import csv
 import io
+from types import SimpleNamespace
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import HTTPException, status
-from sqlalchemy import exists, func, select
+from sqlalchemy import BigInteger, case, exists, func, select
+from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.sql.expression import ColumnElement
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -799,3 +802,97 @@ def export_readings_pdf(
     )
     doc.build([title, subtitle, Spacer(1, 8), table])
     return buf.getvalue()
+
+
+# ---------- Chart series (bucketed averages) ----------
+
+
+class _TimeBucket(ColumnElement):
+    """Index of the ``seconds``-wide bucket (aligned to the Unix epoch) a timestamp falls in."""
+
+    # Bucket width is a plain attribute, not part of SQLAlchemy's cache key: never cache.
+    inherit_cache = False
+    type = BigInteger()
+
+    def __init__(self, column, seconds: int):
+        self.column = column
+        self.seconds = seconds
+
+
+@compiles(_TimeBucket, "mysql")
+def _time_bucket_mysql(element, compiler, **kw):
+    # TIMESTAMPDIFF ignores the session time zone (stored DATETIMEs are UTC).
+    column = compiler.process(element.column, **kw)
+    return f"(TIMESTAMPDIFF(SECOND, '1970-01-01 00:00:00', {column}) DIV {int(element.seconds)})"
+
+
+@compiles(_TimeBucket, "sqlite")
+def _time_bucket_sqlite(element, compiler, **kw):
+    column = compiler.process(element.column, **kw)
+    return f"(CAST(strftime('%s', {column}) AS INTEGER) / {int(element.seconds)})"
+
+
+_SERIES_AVERAGED = (
+    "suelo_conductividad",
+    "suelo_temperatura",
+    "suelo_humedad",
+    "suelo_potencial_hidrico",
+    "riego_flujo_por_minuto",
+    "ambiental_temperatura",
+    "ambiental_humedad_relativa",
+    "ambiental_velocidad_viento",
+    "ambiental_radiacion_solar",
+    "ambiental_eto",
+)
+
+MAX_SERIES_POINTS = 2000
+
+
+def reading_series(
+    db: Session,
+    irrigation_area_id: int,
+    bucket_minutes: int,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    crop_cycle_id: int | None = None,
+    zone: tzinfo = UTC,
+) -> list[SimpleNamespace]:
+    """Average every field per ``bucket_minutes`` bucket, oldest first.
+
+    The chart gets the whole range whatever the reading rate (one reading every 10 min or every
+    few seconds), instead of the newest page of raw rows. ``irrigation.active`` is true if it was
+    on at any moment of the bucket and ``accumulated_liters`` is the bucket maximum.
+    """
+    conditions = _build_history_query(
+        irrigation_area_id, None, start_date, end_date, crop_cycle_id, db, zone
+    )
+    seconds = bucket_minutes * 60
+    bucket = _TimeBucket(Reading.marca_tiempo, seconds).label("bucket")
+    columns = [func.avg(getattr(Reading, name)).label(name) for name in _SERIES_AVERAGED]
+    query = (
+        select(
+            bucket,
+            func.count().label("lecturas"),
+            func.max(case((Reading.riego_activo.is_(True), 1), (Reading.riego_activo.is_(False), 0))).label("riego_activo"),
+            func.max(Reading.riego_litros_acumulados).label("riego_litros_acumulados"),
+            *columns,
+        )
+        .where(*conditions)
+        .group_by(bucket)
+        .order_by(bucket.desc())
+        .limit(MAX_SERIES_POINTS)
+    )
+    points = []
+    for row in reversed(db.execute(query).all()):
+        values = row._mapping
+        active = values["riego_activo"]
+        points.append(
+            SimpleNamespace(
+                marca_tiempo=datetime.fromtimestamp(int(values["bucket"]) * seconds, UTC).replace(tzinfo=None),
+                lecturas=values["lecturas"],
+                riego_activo=None if active is None else bool(active),
+                riego_litros_acumulados=values["riego_litros_acumulados"],
+                **{name: values[name] for name in _SERIES_AVERAGED},
+            )
+        )
+    return points
