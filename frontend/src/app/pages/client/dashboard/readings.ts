@@ -1,4 +1,4 @@
-import type { ReadingResponse } from "../../../types/api";
+import type { ChartSource, ReadingResponse } from "../../../types/api";
 import { formatElapsed, parseBackendTimestamp } from "../../../utils/datetime";
 import { formatMetricValue } from "../../../utils/metricFormat";
 
@@ -23,7 +23,7 @@ export function toCurrentReadings(reading: ReadingResponse | null) {
   };
 }
 
-export function toChartReadings(readings: ReadingResponse[]) {
+export function toChartReadings(readings: ChartSource[]) {
   return readings.flatMap((reading) => {
     const fullTime = parseBackendTimestamp(reading.timestamp);
     return fullTime ? [{

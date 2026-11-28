@@ -28,6 +28,18 @@ export interface ReadingResponse {
   environmental?: EnvironmentalReading | null;
 }
 
+/** Promedio de las lecturas de un intervalo (`GET /readings/series`), para gráficas. */
+export interface ReadingSeriesPoint {
+  timestamp: string;
+  readings: number;
+  soil?: SoilReading | null;
+  irrigation?: IrrigationReading | null;
+  environmental?: EnvironmentalReading | null;
+}
+
+/** Lo que una gráfica necesita de una lectura o de un promedio. */
+export type ChartSource = Pick<ReadingResponse, "timestamp" | "soil" | "irrigation" | "environmental">;
+
 export interface PaginatedResponse<T> {
   data: T[];
   total: number;

@@ -46,6 +46,7 @@ function MeasureGroup({ title, children }: { title: string; children: ReactNode 
  */
 export function AreaNowView({
   historicalData,
+  liveData = [],
   currentReadings,
   prioritySemaphore,
   showSemaphore,
@@ -53,6 +54,8 @@ export function AreaNowView({
   live = false,
 }: {
   historicalData: ChartReading[];
+  /** Modo demostración: lecturas de los últimos minutos (vacío fuera de ese modo). */
+  liveData?: ChartReading[];
   currentReadings: CurrentReadings;
   prioritySemaphore: Record<PriorityKey, SemaphoreLevel>;
   /** Semáforo de umbrales; se oculta con el módulo de alertas apagado. */
@@ -102,8 +105,7 @@ export function AreaNowView({
       {visibleCards.has("soil.chart") && (
         <section className={`${panel} p-4 md:p-5`}>
           <h2 className="mb-3 flex flex-wrap items-center gap-2 text-sm font-semibold">
-            Humedad del suelo · {live ? "en vivo, últimos minutos" : "últimas 24 h"}
-            {live && <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--accent-primary)]">Demostración en vivo · cada 2 s</span>}
+            Humedad del suelo · últimas 24 h
           </h2>
           {historicalData.length === 0 && <p className="text-sm text-[var(--text-muted)]">Sin lecturas recientes para graficar.</p>}
           <div className="h-[220px] min-h-[220px] md:h-[260px]">
@@ -116,10 +118,10 @@ export function AreaNowView({
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey={live ? "clock" : "time"} stroke="var(--text-muted)" style={{ fontSize: "12px" }} minTickGap={40} interval="preserveStartEnd" tick={{ fill: "var(--text-muted)" }} />
+                <XAxis dataKey="time" stroke="var(--text-muted)" style={{ fontSize: "12px" }} minTickGap={40} interval="preserveStartEnd" tick={{ fill: "var(--text-muted)" }} />
                 <YAxis stroke="var(--text-muted)" style={{ fontSize: "12px" }} unit="%" domain={getHumidityAxisDomain(historicalData.map((point) => point.soilHumidity))} allowDecimals={false} tick={{ fill: "var(--text-muted)" }} />
                 <Tooltip contentStyle={{ backgroundColor: "var(--bg-elevated)", border: "1px solid var(--border-strong)", borderRadius: "var(--radius)", padding: "8px 12px", color: "var(--text-main)" }} />
-                <Area type="monotone" dataKey="soilHumidity" stroke="var(--accent-primary)" strokeWidth={2} fill="url(#colorHumidity)" isAnimationActive={!live} />
+                <Area type="monotone" dataKey="soilHumidity" stroke="var(--accent-primary)" strokeWidth={2} fill="url(#colorHumidity)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -127,10 +129,17 @@ export function AreaNowView({
       )}
 
       {live && (
-        <div className="grid gap-6 md:grid-cols-2">
-          <LiveChart title="Flujo de agua" unit="L/min" dataKey="waterFlow" data={historicalData} />
-          <LiveChart title="E.T.O." unit="mm/día" dataKey="eto" data={historicalData} />
-        </div>
+        <section aria-labelledby="vivo-h" className="space-y-3">
+          <h2 id="vivo-h" className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+            En vivo · últimos minutos
+            <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--accent-primary)]">Demostración · cada 2 s</span>
+          </h2>
+          <div className="grid gap-6 md:grid-cols-3">
+            <LiveChart title="Humedad del suelo" unit="%" dataKey="soilHumidity" data={liveData} />
+            <LiveChart title="Flujo de agua" unit="L/min" dataKey="waterFlow" data={liveData} />
+            <LiveChart title="E.T.O." unit="mm/día" dataKey="eto" data={liveData} />
+          </div>
+        </section>
       )}
 
       {(visibleCards.has("soil.details") || visibleCards.has("environmental.details")) && (
@@ -160,10 +169,10 @@ export function AreaNowView({
 }
 
 /** Gráfica secundaria del modo demostración en vivo (últimos minutos, hora a segundos). */
-function LiveChart({ title, unit, dataKey, data }: { title: string; unit: string; dataKey: "waterFlow" | "eto"; data: ChartReading[] }) {
+function LiveChart({ title, unit, dataKey, data }: { title: string; unit: string; dataKey: "soilHumidity" | "waterFlow" | "eto"; data: ChartReading[] }) {
   return (
     <section className={`${panel} p-4 md:p-5`}>
-      <h2 className="mb-3 text-sm font-semibold">{title} · en vivo</h2>
+      <h3 className="mb-3 text-sm font-semibold">{title}</h3>
       <div className="h-[180px]">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: -12 }}>

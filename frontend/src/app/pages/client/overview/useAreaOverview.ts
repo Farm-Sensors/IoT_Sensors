@@ -4,7 +4,7 @@ import type { IrrigationArea } from "../../../context/SelectionContext";
 import { usePageVisibility } from "../../../hooks/usePageVisibility";
 import { api } from "../../../services/api";
 import { getGeoNodes } from "../../../services/nodes";
-import type { PaginatedResponse, ReadingResponse } from "../../../types/api";
+import type { ReadingResponse, ReadingSeriesPoint } from "../../../types/api";
 import { parseBackendTimestamp } from "../../../utils/datetime";
 import { areaState, type AreaState, type SeriesPoint } from "./areaStatus";
 
@@ -50,12 +50,13 @@ export function useAreaOverview(areas: IrrigationArea[]) {
         if (hasNode) {
           const [l, s] = await Promise.allSettled([
             api.get<ReadingResponse | null>("/readings/latest", { params: { irrigation_area_id: area.id } }),
-            api.get<PaginatedResponse<ReadingResponse>>("/readings", { params: { irrigation_area_id: area.id, start_date: since, page: 1, per_page: 200 } }),
+            // Promedios cada 10 min: el resumen cubre las 24 h aunque lleguen lecturas cada pocos segundos.
+            api.get<ReadingSeriesPoint[]>("/readings/series", { params: { irrigation_area_id: area.id, start_date: since, bucket_minutes: 10 } }),
           ]);
           latest = l.status === "fulfilled" ? l.value.data : null;
           if (s.status === "fulfilled") {
             const from = Date.now() - 24 * 3600_000;
-            series = s.value.data.data.flatMap((r) => {
+            series = s.value.data.flatMap((r) => {
               const t = parseBackendTimestamp(r.timestamp);
               return t && t.getTime() >= from ? [{ t, humidity: r.soil?.humidity ?? null, flow: r.irrigation?.flow_per_minute ?? null }] : [];
             }).sort((a, b) => a.t.getTime() - b.t.getTime());

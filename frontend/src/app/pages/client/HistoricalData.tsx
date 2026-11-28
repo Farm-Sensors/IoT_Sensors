@@ -1,6 +1,6 @@
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
-import { AlertTriangle, ChartLine, ChevronRight, Download } from "lucide-react";
+import { ChartLine, ChevronRight, Download } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ChartSkeleton } from "../../components/ChartSkeleton";
@@ -14,10 +14,10 @@ import { SelectionScopeBar } from "../../components/selection/SelectionScopeBar"
 import { useSelection } from "../../context/SelectionContext";
 import { useTheme } from "../../context/ThemeContext";
 import { useIsMobile } from "../../hooks/useIsMobile";
-import { areaHasReadings, fetchReadingPage, fetchChartReadings } from "../../services/readings";
+import { areaHasReadings, fetchReadingPage, fetchChartSeries } from "../../services/readings";
 import { useReadingFilters } from "../../services/useReadingFilters";
 import { browserTimeZone, readingQuery, type ExportFormat } from "../../utils/readingFilters";
-import { aggregateReadingsForChart, MS_IN_DAY } from "../../utils/readingChart";
+import { aggregateReadingsForChart, chartBucketMinutes, MS_IN_DAY } from "../../utils/readingChart";
 import { downloadBlobExport } from "../../utils/export";
 import { normalizeTimestamp } from "../../utils/datetime";
 import type { PaginatedResponse, ReadingResponse } from "../../types/api";
@@ -88,7 +88,7 @@ function AreaHistory({ embedded }: { embedded: boolean }) {
   const requestKey = `${query}&page=${page}&retry=${retry}`;
   const chartKey = `${query}&retry=${retry}`;
   const [table, setTable] = useState<{ key: string; data?: PaginatedResponse<ReadingResponse>; error?: string }>();
-  const [chart, setChart] = useState<{ key: string; data?: Awaited<ReturnType<typeof fetchChartReadings>>; error?: string }>();
+  const [chart, setChart] = useState<{ key: string; data?: Awaited<ReturnType<typeof fetchChartSeries>>; error?: string }>();
   const currentTable = table?.key === requestKey ? table : undefined;
   const currentChart = chart?.key === chartKey ? chart : undefined;
   const loading = Boolean(query && !currentTable);
@@ -97,7 +97,7 @@ function AreaHistory({ embedded }: { embedded: boolean }) {
   // la página se encogería y el navegador subiría el desplazamiento.
   const shownTable = currentTable?.data ? currentTable : table;
   const readings = shownTable?.data?.data ?? [];
-  const chartReadings = currentChart?.data?.readings;
+  const chartReadings = currentChart?.data;
   const totalItems = shownTable?.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalItems / (shownTable?.data?.per_page ?? 20)));
   const [exporting, setExporting] = useState(false);
@@ -135,12 +135,14 @@ function AreaHistory({ embedded }: { embedded: boolean }) {
   useEffect(() => {
     if (!query) return;
     const controller = new AbortController();
-    fetchChartReadings(query, controller.signal).then((data) => {
+    fetchChartSeries(query, chartBucketMinutes(startDate, endDate), controller.signal).then((data) => {
       if (!controller.signal.aborted) setChart({ key: chartKey, data });
     }).catch(() => {
       if (!controller.signal.aborted) setChart({ key: chartKey, error: "No se pudo cargar la gráfica." });
     });
     return () => controller.abort();
+    // startDate/endDate forman parte de `query` y de `chartKey`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, chartKey]);
 
   const daySpan = Math.max(1, differenceInCalendarDays(endDate, startDate));
@@ -258,13 +260,6 @@ function AreaHistory({ embedded }: { embedded: boolean }) {
           <MetricPicker label="Variable de la gráfica" value={metric} onChange={setMetric} />
         </div>
 
-        {currentChart?.data && currentChart.data.readings.length < currentChart.data.total && (
-          <p role="status" className="mb-4 flex items-start gap-2 rounded-[var(--radius)] bg-[var(--status-warning-bg)] px-4 py-3 text-sm text-[var(--text-main)]">
-            <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 flex-shrink-0 text-[var(--status-warning-text)]" />
-            Gráfica parcial: {currentChart.data.readings.length} de {currentChart.data.total} lecturas del rango.
-            Reduce el rango para ver más detalle. La tabla y la exportación incluyen todos los resultados.
-          </p>
-        )}
         {currentChart?.error ? (
           <div role="alert" className="flex flex-wrap items-center gap-3 text-[var(--text-body)]">
             <span>{currentChart.error}</span>

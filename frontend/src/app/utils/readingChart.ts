@@ -1,5 +1,5 @@
 import { differenceInCalendarDays } from "date-fns";
-import type { ReadingResponse } from "../types/api";
+import type { ChartSource } from "../types/api";
 import { parseBackendTimestamp } from "./datetime";
 import { dateParam } from "./readingFilters";
 
@@ -36,6 +36,14 @@ function getBaseBucketMs(daySpan: number): number {
   return 2 * MS_IN_DAY;
 }
 
+/** Minutos de cada promedio que la gráfica del rango va a dibujar (se piden ya promediados al servidor). */
+export function chartBucketMinutes(rangeStart: Date, rangeEnd: Date): number {
+  const startMs = Date.parse(`${dateParam(rangeStart)}T00:00:00Z`);
+  const endMs = Date.parse(`${dateParam(rangeEnd)}T23:59:59.999Z`);
+  const daySpan = Math.max(1, differenceInCalendarDays(rangeEnd, rangeStart));
+  return Math.max(1, Math.round(chooseBucketMs(daySpan, Math.max(1, endMs - startMs + 1)) / MS_IN_MINUTE));
+}
+
 function chooseBucketMs(daySpan: number, rangeMs: number): number {
   const baseBucketMs = getBaseBucketMs(daySpan);
   const requiredBucketMs = Math.max(1, Math.ceil(rangeMs / MAX_CHART_POINTS));
@@ -51,7 +59,7 @@ function chooseBucketMs(daySpan: number, rangeMs: number): number {
 }
 
 export function aggregateReadingsForChart(
-  readings: ReadingResponse[],
+  readings: ChartSource[],
   rangeStart: Date,
   rangeEnd: Date,
 ): ChartAggregationResult {

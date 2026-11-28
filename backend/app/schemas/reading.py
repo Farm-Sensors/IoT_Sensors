@@ -167,6 +167,18 @@ class ReadingResponse(BaseModel):
         )
 
 
+class ReadingSeriesPoint(BaseModel):
+    """Average of the readings in one time bucket (for history charts)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    timestamp: UtcDateTime = Field(validation_alias="marca_tiempo")
+    readings: int = Field(validation_alias="lecturas")
+    soil: SoilResponse
+    irrigation: IrrigationResponse
+    environmental: EnvironmentalResponse
+
+
 class ReadingAvailabilityResponse(BaseModel):
     """Availability metadata for date-range pickers."""
 
